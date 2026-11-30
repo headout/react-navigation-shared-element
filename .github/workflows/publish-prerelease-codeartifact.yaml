@@ -1,0 +1,58 @@
+name: Publish Prerelease (CodeArtifact)
+run-name: "Publish CodeArtifact ${{ inputs.channel }} for ${{ inputs.branch != '' && inputs.branch || format('PR #{0}', inputs.pr_number) }}"
+
+# Publishes prereleases of @headout/react-navigation-shared-element from any
+# branch or open PR of this repo to CodeArtifact npm-test, through the central
+# workflow in headout/arsenal. Run it from main and name the branch or PR:
+#
+#   gh workflow run publish-prerelease-codeartifact.yaml -f branch=<branch> -f channel=alpha
+#
+# Version: 0.0.0-<channel>.<pr.N|br-slug>.sha<12>.<run>.<attempt>, dist-tag
+# <channel> (or the branch label for `branch`), never latest. Install with
+# --save-exact. See headout/arsenal .github/workflows/codeartifact-publish-test.yaml.
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: Branch to publish (this repository). Use this or pr_number.
+        required: false
+        type: string
+      pr_number:
+        description: Open PR number to publish (same repository only). Use this or branch.
+        required: false
+        type: string
+      channel:
+        description: Prerelease channel (dist-tag). `branch` tags it with the branch or PR label.
+        required: true
+        type: choice
+        options: [alpha, beta, branch]
+        default: alpha
+
+permissions: {}
+
+concurrency:
+  group: publish-prerelease-codeartifact-${{ inputs.branch }}-${{ inputs.pr_number }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    permissions:
+      contents: read
+      pull-requests: read
+      packages: read
+      id-token: write
+    # Must be @main: the shared test role trusts only this file on refs/heads/main.
+    uses: headout/arsenal/.github/workflows/codeartifact-publish-test.yaml@main
+    with:
+      branch: ${{ inputs.branch }}
+      pr-number: ${{ inputs.pr_number }}
+      channel: ${{ inputs.channel }}
+      # Keep in sync with `packages` in release-codeartifact.yaml.
+      packages: |
+        . @headout/react-navigation-shared-element
+      node-version: 22.x
+      # Yarn 1 repo without packageManager; pnpm only packs.
+      pnpm-version: '9'
+      install-command: yarn --frozen-lockfile
+      build-command: yarn build

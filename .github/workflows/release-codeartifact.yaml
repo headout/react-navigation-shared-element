@@ -1,0 +1,50 @@
+name: Release (CodeArtifact)
+
+# Publishes stable @headout/react-navigation-shared-element versions to
+# CodeArtifact npm-prod through the central workflow in headout/arsenal. This
+# repo has no release workflow: releases are cut locally with release-it
+# (`yarn release`), which tags <x.y.z> (no `v`) and publishes to GitHub
+# Packages. So this runs only on demand: after a release-it release, make sure
+# its <x.y.z> tag is pushed, then run this workflow from main. Every <x.y.z> tag
+# newer than npm-prod's newest is built from its tag commit.
+# See headout/arsenal .github/workflows/codeartifact-publish-prod.yaml.
+#
+# The publisher role's ARN is the repository variable
+# CODEARTIFACT_PUBLISH_ROLE_ARN (codeartifact-publish-react-navigation-shared-element-<suffix>).
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+# Required: serialises this repo's prod runs, so overlapping runs can't publish
+# out of order and move latest back. Must live here, not in the called workflow.
+concurrency:
+  group: release-codeartifact
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      actions: read
+      packages: read
+      id-token: write
+    # Must be @main: the publisher role trusts only this file on refs/heads/main.
+    uses: headout/arsenal/.github/workflows/codeartifact-publish-prod.yaml@main
+    with:
+      role-arn: ${{ vars.CODEARTIFACT_PUBLISH_ROLE_ARN }}
+      # Keep in sync with publish-prerelease-codeartifact.yaml.
+      packages: |
+        . @headout/react-navigation-shared-element
+      # release-it's default tag is the bare version.
+      tag-format: '{version}'
+      # release-it commits the version before tagging.
+      set-version: false
+      node-version: 22.x
+      # Yarn 1 repo without packageManager; pnpm only packs.
+      pnpm-version: '9'
+      install-command: yarn --frozen-lockfile
+      # expo-module build runs tsc once (no watch) when CI is set, as on Actions.
+      build-command: yarn build
